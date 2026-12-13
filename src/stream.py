@@ -28,8 +28,7 @@ class BinanceStreamClient:
     def build_stream_url(self) -> str:
         """Формирует URL комбинированного WebSocket-потока."""
         streams = "/".join(
-            f"{symbol.lower()}@aggTrade"
-            for symbol in (self.config.target_symbol, self.config.anchor_symbol)
+            f"{symbol.lower()}@aggTrade" for symbol in (self.config.target_symbol, self.config.anchor_symbol)
         )
         base = self.config.ws_base_url.rstrip("/")
         return f"{base}?streams={streams}"
@@ -73,9 +72,7 @@ class BinanceStreamClient:
         while True:
             try:
                 logger.info("Подключение к потоку: %s", url)
-                async with websockets.connect(
-                    url, ping_interval=20, ping_timeout=20
-                ) as ws:
+                async with websockets.connect(url, ping_interval=20, ping_timeout=20) as ws:
                     logger.info("Соединение с WebSocket установлено")
                     async for raw_message in ws:
                         try:

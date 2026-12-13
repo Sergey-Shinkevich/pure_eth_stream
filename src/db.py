@@ -45,9 +45,7 @@ class SignalRepository:
             else None
         )
         self._session_factory: sessionmaker[Session] | None = (
-            sessionmaker(bind=self._engine, expire_on_commit=False)
-            if self._engine is not None
-            else None
+            sessionmaker(bind=self._engine, expire_on_commit=False) if self._engine is not None else None
         )
 
     def create_tables(self) -> None:
