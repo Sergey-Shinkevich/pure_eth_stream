@@ -32,7 +32,6 @@
 - **Этап 4 (`features/stage_4`):** тесты (покрытие $\ge 75\%$), проверка линтерами (`flake8`, `black`, `isort`, `mypy`), Docker / Docker Compose и подготовка защиты.
 
 ## Структура проекта
-
 ```text
 pure_eth_stream/
 ├── .github/workflows/
