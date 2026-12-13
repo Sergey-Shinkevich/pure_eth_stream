@@ -24,7 +24,7 @@ def configure_logging(config: Settings) -> None:
     logger.setLevel(level)
 
 
-def emit_alert(event: SignalEvent, repository: SignalRepository) -> None:
+async def emit_alert(event: SignalEvent, repository: SignalRepository) -> None:
     """Логирует срабатывание порога и сохраняет событие в репозиторий."""
     direction = "UP" if event.pure_move_pct >= 0 else "DOWN"
     logger.warning(
@@ -38,7 +38,7 @@ def emit_alert(event: SignalEvent, repository: SignalRepository) -> None:
         event.triggered_at.isoformat(),
     )
     try:
-        repository.save_event(event)
+        await repository.save_event(event)
     except Exception:
         logger.exception("Не удалось сохранить SignalEvent в хранилище")
 
@@ -51,7 +51,7 @@ async def run_pipeline(config: Settings = settings) -> None:
     analyzer = PureMoveAnalyzer(config=config)
     repository = SignalRepository(config=config)
 
-    repository.create_tables()
+    await repository.create_tables()
     logger.info(
         "Запуск PureETH Stream: target=%s, anchor=%s, window=%d мин, threshold=%.2f%%, db_enabled=%s",
         config.target_symbol,
@@ -68,8 +68,6 @@ async def run_pipeline(config: Settings = settings) -> None:
         try:
             loop.add_signal_handler(sig, stop_event.set)
         except NotImplementedError:
-            # На Windows в ProactorEventLoop add_signal_handler может не поддерживаться;
-            # KeyboardInterrupt перехватывается на уровне asyncio.run().
             pass
 
     stream_task = asyncio.create_task(_consume_stream(stream_client, analyzer, repository, stop_event))
@@ -90,7 +88,7 @@ async def run_pipeline(config: Settings = settings) -> None:
                 if exc is not None:
                     raise exc
     finally:
-        repository.dispose()
+        await repository.dispose()
         logger.info("PureETH Stream остановлен, ресурсы освобождены.")
 
 
@@ -121,7 +119,7 @@ async def _consume_stream(
             )
 
         if event is not None:
-            emit_alert(event, repository)
+            await emit_alert(event, repository)
 
 
 def main() -> NoReturn:

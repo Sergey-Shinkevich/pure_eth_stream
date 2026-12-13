@@ -1,10 +1,20 @@
-from datetime import datetime, timezone
+from __future__ import annotations
 
-from sqlalchemy import DateTime, Float, String, create_engine
-from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+from datetime import datetime
+from typing import TYPE_CHECKING
 
-from src.config import Settings, settings
-from src.models import SignalEvent
+from sqlalchemy import DateTime, Float, Integer, String, func
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+if TYPE_CHECKING:
+    from src.config import Settings
+    from src.models import SignalEvent
 
 
 class Base(DeclarativeBase):
@@ -12,51 +22,68 @@ class Base(DeclarativeBase):
 
 
 class SignalEventRecord(Base):
-    """Таблица сохранённых событий превышения порога очищенного движения."""
+    """ORM-модель таблицы сохранённых событий алертов."""
 
     __tablename__ = "signal_events"
 
-    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     triggered_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        default=lambda: datetime.now(timezone.utc),
-        index=True,
+        DateTime(timezone=True), nullable=False, index=True
     )
-    target_symbol: Mapped[str] = mapped_column(String(20), index=True)
-    anchor_symbol: Mapped[str] = mapped_column(String(20))
-    beta: Mapped[float] = mapped_column(Float)
-    pure_move_pct: Mapped[float] = mapped_column(Float)
-    threshold_pct: Mapped[float] = mapped_column(Float)
+    target_symbol: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
+    anchor_symbol: Mapped[str] = mapped_column(String(20), nullable=False)
+    beta: Mapped[float] = mapped_column(Float, nullable=False)
+    pure_move_pct: Mapped[float] = mapped_column(Float, nullable=False)
+    threshold_pct: Mapped[float] = mapped_column(Float, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+
+
+def _normalize_async_pg_url(database_url: str) -> str:
+    """Нормализует URL подключения к драйверу `postgresql+asyncpg`."""
+    url = database_url.strip()
+    if url.startswith("postgresql://"):
+        return url.replace("postgresql://", "postgresql+asyncpg://", 1)
+    return url
 
 
 class SignalRepository:
-    """Репозиторий для опционального сохранения событий срабатывания в БД.
+    """Хранилище событий алертов на базе PostgreSQL и SQLAlchemy.
 
-    Если `config.db_enabled` возвращает `False`, движок не создаётся,
-    а вызовы сохранения проходят без ошибок.
+    При `config.db_enabled == False` работает в режиме no-op без подключения к БД.
     """
 
-    def __init__(self, config: Settings = settings) -> None:
-        """Инициализирует подключение к БД, если задан `database_url`."""
-        self.config: Settings = config
-        self._engine = (
-            create_engine(config.database_url, pool_pre_ping=True)
-            if config.db_enabled and config.database_url
-            else None
-        )
-        self._session_factory: sessionmaker[Session] | None = (
-            sessionmaker(bind=self._engine, expire_on_commit=False) if self._engine is not None else None
-        )
+    def __init__(self, config: Settings) -> None:
+        self._enabled: bool = config.db_enabled
+        self._engine: AsyncEngine | None = None
+        self._session_factory: async_sessionmaker[AsyncSession] | None = None
 
-    def create_tables(self) -> None:
-        """Создаёт таблицы в БД, если подключение активно."""
-        if self._engine is None:
+        if self._enabled and config.database_url:
+            async_url = _normalize_async_pg_url(config.database_url)
+            self._engine = create_async_engine(async_url, pool_pre_ping=True)
+            self._session_factory = async_sessionmaker(
+                bind=self._engine,
+                expire_on_commit=False,
+            )
+
+    @property
+    def enabled(self) -> bool:
+        """Возвращает True, если подключена база данных."""
+        return self._enabled
+
+    async def create_tables(self) -> None:
+        """Создаёт таблицу `signal_events`, если база данных включена."""
+        if not self._enabled or self._engine is None:
             return
-        Base.metadata.create_all(self._engine)
+        async with self._engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
 
-    def save_event(self, event: SignalEvent) -> None:
-        """Сохраняет событие `SignalEvent` в таблицу `signal_events`."""
-        if self._session_factory is None:
+    async def save_event(self, event: SignalEvent) -> None:
+        """Сохраняет событие `SignalEvent` в PostgreSQL."""
+        if not self._enabled or self._session_factory is None:
             return
 
         record = SignalEventRecord(
@@ -67,11 +94,11 @@ class SignalRepository:
             pure_move_pct=event.pure_move_pct,
             threshold_pct=event.threshold_pct,
         )
-        with self._session_factory() as session:
+        async with self._session_factory() as session:
             session.add(record)
-            session.commit()
+            await session.commit()
 
-    def dispose(self) -> None:
-        """Освобождает пул соединений при завершении работы."""
+    async def dispose(self) -> None:
+        """Освобождает ресурсы движка SQLAlchemy при остановке."""
         if self._engine is not None:
-            self._engine.dispose()
+            await self._engine.dispose()
