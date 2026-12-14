@@ -107,16 +107,16 @@ async def _consume_stream(
         metrics, event = analyzer.process_tick(tick)
         ticks_processed += 1
 
-        if ticks_processed % 500 == 0:
-            beta_str = f"{metrics.beta:.4f}" if metrics.beta is not None else "warming_up"
-            pure_str = f"{metrics.pure_move_pct:.2f}%" if metrics.pure_move_pct is not None else "n/a"
-            logger.info(
-                "Статус окна: ticks=%d, samples=%d, beta=%s, pure_move=%s",
-                ticks_processed,
-                metrics.sample_count,
-                beta_str,
-                pure_str,
-            )
+#        if ticks_processed % 500 == 0:
+#            beta_str = f"{metrics.beta:.4f}" if metrics.beta is not None else "warming_up"
+#            pure_str = f"{metrics.pure_move_pct:.2f}%" if metrics.pure_move_pct is not None else "n/a"
+#            logger.info(
+#                "Статус окна: ticks=%d, samples=%d, beta=%s, pure_move=%s",
+#                ticks_processed,
+#                metrics.sample_count,
+#                beta_str,
+#                pure_str,
+#            )
 
         if event is not None:
             await emit_alert(event, repository)
