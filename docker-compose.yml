@@ -1,2 +1,49 @@
 services:
-  
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: pure-eth-stream
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      TARGET_SYMBOL: ${TARGET_SYMBOL:-ETHUSDT}
+      ANCHOR_SYMBOL: ${ANCHOR_SYMBOL:-BTCUSDT}
+      WS_BASE_URL: ${WS_BASE_URL:-wss://stream.binance.com:9443/stream}
+      WS_STREAM_TYPE: ${WS_STREAM_TYPE:-aggTrade}
+      WS_RECONNECT_DELAY_SEC: ${WS_RECONNECT_DELAY_SEC:-3.0}
+      WINDOW_MINUTES: ${WINDOW_MINUTES:-60}
+      THRESHOLD_PCT: ${THRESHOLD_PCT:-1.0}
+      COOLDOWN_SEC: ${COOLDOWN_SEC:-60}
+      MIN_SAMPLES_FOR_BETA: ${MIN_SAMPLES_FOR_BETA:-10}
+      DATABASE_URL: ${DATABASE_URL:-}
+    depends_on:
+      db:
+        condition: service_healthy
+        required: false
+    init: true
+
+  db:
+    image: postgres:16-alpine
+    container_name: pure-eth-stream-db
+    profiles: ["with-db"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-pure_eth}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pure_eth_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-pure_eth_stream}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pure_eth} -d ${POSTGRES_DB:-pure_eth_stream}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata:

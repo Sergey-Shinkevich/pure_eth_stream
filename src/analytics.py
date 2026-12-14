@@ -31,6 +31,11 @@ class PureMoveAnalyzer:
         self._returns: deque[tuple[float, float]] = deque(maxlen=self._max_returns)
         self._last_signal_ts: float | None = None
 
+        self._samples_seen: int = 0
+        self._cached_samples_seen: int = -1
+        self._cached_beta: float | None = None
+        self._cached_pure_move_pct: float | None = None
+
     @property
     def sample_count(self) -> int:
         """Текущее число пар доходностей в скользящем окне."""
@@ -71,6 +76,15 @@ class PureMoveAnalyzer:
         pure_log_return = cum_target - beta * cum_anchor
         return (math.exp(pure_log_return) - 1.0) * 100.0
 
+    def _get_cached_metrics_values(self) -> tuple[float | None, float | None]:
+        """Возвращает закэшированные значения beta и pure_move_pct при неизменном окне."""
+        if self._cached_samples_seen != self._samples_seen:
+            beta = self._compute_beta()
+            self._cached_beta = beta
+            self._cached_pure_move_pct = self._compute_pure_move_pct(beta)
+            self._cached_samples_seen = self._samples_seen
+        return self._cached_beta, self._cached_pure_move_pct
+
     def _record_sample(self, sample_ts: float) -> None:
         """Добавляет точку сэмплирования и при наличии прошлой цены — пару лог-доходностей."""
         target = self.config.target_symbol
@@ -85,6 +99,7 @@ class PureMoveAnalyzer:
             r_target = math.log(cur_target_price / prev_target_price)
             r_anchor = math.log(cur_anchor_price / prev_anchor_price)
             self._returns.append((r_target, r_anchor))
+            self._samples_seen += 1
 
         self._last_sample_price[target] = cur_target_price
         self._last_sample_price[anchor] = cur_anchor_price
@@ -108,8 +123,7 @@ class PureMoveAnalyzer:
                     for step in range(1, steps + 1):
                         self._record_sample(self._last_sample_ts + step * self.sample_interval_sec)
 
-        beta = self._compute_beta()
-        pure_move_pct = self._compute_pure_move_pct(beta)
+        beta, pure_move_pct = self._get_cached_metrics_values()
 
         metrics = StreamMetrics(
             calculated_at=tick.timestamp,

@@ -27,9 +27,7 @@ class SignalEventRecord(Base):
     __tablename__ = "signal_events"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    triggered_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, index=True
-    )
+    triggered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
     target_symbol: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
     anchor_symbol: Mapped[str] = mapped_column(String(20), nullable=False)
     beta: Mapped[float] = mapped_column(Float, nullable=False)

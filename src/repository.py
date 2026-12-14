@@ -26,9 +26,7 @@ class SignalEventRecord(Base):
     __tablename__ = "signal_events"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    triggered_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, index=True
-    )
+    triggered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
     target_symbol: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
     anchor_symbol: Mapped[str] = mapped_column(String(20), nullable=False)
     beta: Mapped[float] = mapped_column(Float, nullable=False)
@@ -57,11 +55,7 @@ class SignalRepository:
     """
 
     def __init__(self, database_url: str | None = None) -> None:
-        normalized_url = (
-            _normalize_async_pg_url(database_url)
-            if database_url and database_url.strip()
-            else None
-        )
+        normalized_url = _normalize_async_pg_url(database_url) if database_url and database_url.strip() else None
         self._enabled: bool = normalized_url is not None
         self._engine: AsyncEngine | None = None
         self._session_factory: async_sessionmaker[AsyncSession] | None = None
